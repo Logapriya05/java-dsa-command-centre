@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Circle, Search, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Circle, Search } from 'lucide-react';
 import { ROADMAP_METADATA } from '../data/roadmapData';
 import { useProgress } from '../context/ProgressContext';
 import { computeDashboardMetrics } from '../utils/progressCalculations';
@@ -10,7 +10,7 @@ import { ProgressBar } from '../components/ProgressBar';
 type RoadmapFilter = 'all' | 'core-java' | 'dsa' | 'completed' | 'in-progress' | 'not-started';
 
 export const RoadmapPage: React.FC = () => {
-  const { state, toggleCheckpoint } = useProgress();
+  const { state } = useProgress();
   const [filter, setFilter] = useState<RoadmapFilter>('all');
   const [search, setSearch] = useState('');
 
@@ -27,18 +27,19 @@ export const RoadmapPage: React.FC = () => {
 
       if (q) {
         const matchTopic = entry.day.topic.toLowerCase().includes(q);
-        const matchDay = `day ${entry.day.dayNumber}`.includes(q) || String(entry.day.dayNumber) === q;
+        const matchPrep = `prep ${entry.day.prepDay}`.includes(q) || `day ${entry.day.prepDay}`.includes(q);
+        const matchDsa = entry.day.dsaDay ? `dsa ${entry.day.dsaDay}`.includes(q) : false;
         const matchDate = entry.day.dateDisplay.toLowerCase().includes(q);
-        return matchTopic || matchDay || matchDate;
+        return matchTopic || matchPrep || matchDsa || matchDate;
       }
       return true;
     });
   }, [metrics.dayStats, filter, search]);
 
   const filterButtons: { id: RoadmapFilter; label: string }[] = [
-    { id: 'all', label: 'All Days (50)' },
-    { id: 'core-java', label: 'Core Java (6)' },
-    { id: 'dsa', label: 'DSA (44)' },
+    { id: 'all', label: 'All Days (54)' },
+    { id: 'core-java', label: 'Core Java (4)' },
+    { id: 'dsa', label: 'DSA Challenge (50)' },
     { id: 'completed', label: 'Completed' },
     { id: 'in-progress', label: 'In Progress' },
     { id: 'not-started', label: 'Not Started' },
@@ -48,9 +49,9 @@ export const RoadmapPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">50-Day Roadmap</h1>
+          <h1 className="text-2xl font-bold tracking-tight">54-Day Complete Roadmap</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {ROADMAP_METADATA.schedule} · Click any day to open its daily learning workspace.
+            {ROADMAP_METADATA.schedule} · 4 Core Java Foundation days + 50 DSA Challenge days.
           </p>
         </div>
         <div className="relative w-full sm:w-72">
@@ -83,7 +84,6 @@ export const RoadmapPage: React.FC = () => {
         ))}
       </div>
 
-      {/* Timeline Grid */}
       {filteredDays.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
           No roadmap days match your current filter.
@@ -94,8 +94,8 @@ export const RoadmapPage: React.FC = () => {
             const isCore = day.type === 'core-java';
             return (
               <Link
-                key={day.dayNumber}
-                to={`/day/${day.dayNumber}`}
+                key={day.id}
+                to={`/day/${day.prepDay}`}
                 className={`group flex flex-col justify-between rounded-xl border bg-white p-5 shadow-xs transition-all hover:shadow-md dark:bg-slate-900 ${
                   isCore
                     ? 'border-purple-200/80 hover:border-purple-400 dark:border-purple-900/60 dark:hover:border-purple-700'
@@ -105,7 +105,8 @@ export const RoadmapPage: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      DAY {String(day.dayNumber).padStart(2, '0')} · {day.dateDisplay}
+                      PREP {String(day.prepDay).padStart(2, '0')}
+                      {day.dsaDay ? ` · DSA ${String(day.dsaDay).padStart(2, '0')}` : ''} · {day.dateDisplay}
                     </span>
                     <TrackBadge type={day.type} />
                   </div>
@@ -117,27 +118,21 @@ export const RoadmapPage: React.FC = () => {
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {isCore && day.coreJava ? (
                       <>
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {day.coreJava.learnInOrder.length} topics
+                        <span className="rounded bg-purple-50 px-2 py-0.5 text-[11px] text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
+                          {day.coreJava.subtopics.length} subtopics
                         </span>
                         <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {day.coreJava.codingDrills.length} coding drills
-                        </span>
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {day.coreJava.exitCriteria.length} exit criteria
+                          {day.coreJava.exercises.length} exercises
                         </span>
                       </>
                     ) : (
                       day.dsa && (
                         <>
                           <span className="rounded bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                            {day.dsa.activeSolve.length} Active Solve
+                            {day.dsa.activeSolve.length} Active solve
                           </span>
                           <span className="rounded bg-teal-50 px-2 py-0.5 text-[11px] text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
-                            {day.dsa.approachBased.length} Approach-Based
-                          </span>
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            {day.dsa.dailyChecklist.length} checklist
+                            {day.dsa.approachBased.length} Approach-based
                           </span>
                         </>
                       )
@@ -178,40 +173,6 @@ export const RoadmapPage: React.FC = () => {
           })}
         </div>
       )}
-
-      {/* Weekly Checkpoints & Quality Gates */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-2 mb-4">
-          <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-          <h2 className="text-base font-semibold">Weekly Checkpoints &amp; Quality Gates</h2>
-        </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {ROADMAP_METADATA.weeklyCheckpoints.map((cp) => {
-            const done = Boolean(state.checkpoints[cp.afterDay]);
-            return (
-              <label
-                key={cp.afterDay}
-                className="flex items-start gap-3 rounded-lg border border-slate-100 bg-slate-50/70 p-3.5 cursor-pointer hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800"
-              >
-                <input
-                  type="checkbox"
-                  checked={done}
-                  onChange={() => toggleCheckpoint(cp.afterDay)}
-                  className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600"
-                />
-                <div>
-                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {cp.title}
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                    {cp.requiredEvidence}
-                  </p>
-                </div>
-              </label>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 };

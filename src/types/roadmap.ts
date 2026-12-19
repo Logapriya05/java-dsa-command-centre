@@ -1,8 +1,8 @@
 export type TrackType = 'core-java' | 'dsa';
-export type ProblemTrack = 'active-solve' | 'approach-based';
+export type AssignmentMode = 'Active solve' | 'Approach-based';
 export type Difficulty = 'Easy' | 'Medium' | 'Hard';
-export type ActiveSolvePriority = 'Must Solve' | 'Need to Solve' | 'Should Solve';
-export type ApproachBasedPriority = 'Stretch' | 'Good to Solve' | 'Good to Know';
+export type ActiveSolvePriority = 'Must solve' | 'Need to solve' | 'Should solve';
+export type ApproachBasedPriority = 'Must see approach' | 'Should see approach' | 'Stretch';
 export type Priority = ActiveSolvePriority | ApproachBasedPriority;
 
 export interface ChecklistItem {
@@ -10,91 +10,90 @@ export interface ChecklistItem {
   text: string;
 }
 
-export interface ProblemAssignment {
+export interface CoreJavaSubtopic {
   id: string;
-  dayNumber: number;
-  dateIso: string;
-  dateDisplay: string;
-  topic: string;
-  track: ProblemTrack;
-  order: number;
   title: string;
-  canonicalTitle: string;
-  isReviewOrVariant: boolean;
-  difficulty: Difficulty;
-  priority: Priority;
-  expectedOutput?: string;
-  link?: string;
 }
 
 export interface CoreJavaDayData {
-  learnInOrder: ChecklistItem[];
-  codingDrills: ChecklistItem[];
-  exitCriteria: ChecklistItem[];
+  focus: string;
+  requiredOutcomes: string;
+  subtopics: CoreJavaSubtopic[];
+  exercises: ChecklistItem[];
+  checklist: ChecklistItem[];
+  assessmentPrompt: string;
+}
+
+export interface ProblemAssignment {
+  id: string;
+  assignmentNumber: number;
+  dateIso: string;
+  dateDisplay: string;
+  prepDay: number;
+  dsaDay: number;
+  dailySlot: number;
+  mode: AssignmentMode;
+  priority: Priority;
+  title: string;
+  canonicalTitle: string;
+  difficulty: Difficulty;
+  topic: string;
+  leetcodeSearchLink: string;
 }
 
 export interface DsaDayData {
-  conceptsToMaster: string[];
+  dsaDay: number;
+  topicSequence: string;
+  topics: string[];
+  assignments: ProblemAssignment[];
   activeSolve: ProblemAssignment[];
   approachBased: ProblemAssignment[];
   dailyChecklist: ChecklistItem[];
 }
 
 export interface RoadmapDay {
-  dayNumber: number;
+  id: string;
+  prepDay: number;
+  dsaDay?: number;
   dateIso: string;
   dateDisplay: string;
   weekday: string;
   fullDateDisplay: string;
   topic: string;
-  subtopics: string[];
   type: TrackType;
   coreJava?: CoreJavaDayData;
   dsa?: DsaDayData;
 }
 
-export interface WeeklyCheckpoint {
-  afterDay: number;
-  title: string;
-  requiredEvidence: string;
-}
-
 export interface RoadmapMetadata {
+  roadmapVersion: string;
   title: string;
   schedule: string;
   startDateIso: string;
   endDateIso: string;
-  target: string;
+  coreJavaStartIso: string;
+  coreJavaEndIso: string;
+  dsaStartIso: string;
+  dsaEndIso: string;
   totalDays: number;
   coreJavaDays: number;
   dsaDays: number;
-  dailyExecutionProtocol: string[];
-  javaImplementationRules: string[];
-  weeklyCheckpoints: WeeklyCheckpoint[];
+  totalAssignments: number;
+  activeSolveCount: number;
+  approachBasedCount: number;
 }
 
 export interface ValidationReport {
+  roadmapVersion: string;
   totalDays: number;
   coreJavaDays: number;
   dsaDays: number;
+  totalAssignments: number;
   activeSolveCount: number;
   approachBasedCount: number;
-  totalAssignments: number;
-  uniqueCanonicalProblems: number;
-  statedDifficulty: {
-    Easy: number;
-    Medium: number;
-    Hard: number;
-    Total: number;
-  };
-  actualDifficulty: {
-    Easy: number;
-    Medium: number;
-    Hard: number;
-    Total: number;
-  };
+  difficultyCounts: Record<Difficulty, number>;
   priorityCounts: Record<Priority, number>;
-  dateMismatches: string[];
+  uniqueTopics: string[];
   warnings: string[];
   isValidStructure: boolean;
 }

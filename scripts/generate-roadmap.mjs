@@ -2,11 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const projectRoot = path.resolve(import.meta.dirname, '..');
-const mdPath = path.join(projectRoot, 'src', 'data', 'roadmap.md');
+const csvPath = path.join(projectRoot, 'src', 'data', 'Walmart_SDE1_650_DSA_Assignments.csv');
 const outPath = path.join(projectRoot, 'src', 'data', 'roadmapData.ts');
-
-const raw = fs.readFileSync(mdPath, 'utf8').replace(/\r\n/g, '\n');
-const lines = raw.split('\n');
 
 const MONTHS_FULL = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -20,361 +17,347 @@ const WEEKDAYS = [
   'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
 ];
 
-function computeOfficialDate(dayNumber) {
-  // Official start date: Day 1 = 11 December 2026
-  const base = new Date(Date.UTC(2026, 11, 11));
-  base.setUTCDate(base.getUTCDate() + (dayNumber - 1));
-  const y = base.getUTCFullYear();
-  const m = base.getUTCMonth();
-  const d = base.getUTCDate();
+function formatDateParts(dateIso) {
+  const [yStr, mStr, dStr] = dateIso.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr) - 1;
+  const d = Number(dStr);
+  const dt = new Date(Date.UTC(y, m, d));
   const dd = String(d).padStart(2, '0');
-  const mm = String(m + 1).padStart(2, '0');
   return {
-    dateIso: `${y}-${mm}-${dd}`,
+    dateIso,
     dateDisplay: `${dd} ${MONTHS_SHORT[m]} ${y}`,
     fullDateDisplay: `${dd} ${MONTHS_FULL[m]} ${y}`,
-    weekday: WEEKDAYS[base.getUTCDay()],
+    weekday: WEEKDAYS[dt.getUTCDay()],
   };
+}
+
+function addDaysIso(startIso, offset) {
+  const [y, m, d] = startIso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offset));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
 }
 
 function getCanonicalTitle(title) {
-  let clean = title.trim();
-  const suffixPatterns = [
-    /\s*-\s*timed redo$/i,
-    /\s*-\s*review$/i,
-    /\s*-\s*explain without code$/i,
-    /\s*-\s*explain invariant$/i,
-    /\s*-\s*compare heap\/quickselect$/i,
-    /\s*-\s*compare heap and quickselect$/i,
-    /\s*-\s*explain recursion$/i,
-    /\s*-\s*derive recursion$/i,
-    /\s*-\s*explain cycle detection$/i,
-    /\s*-\s*derive cycle detection$/i,
-    /\s*-\s*explain state and transition$/i,
-    /\s*-\s*derive state and transition$/i,
-    /\s*-\s*derive recurrence$/i,
-    /\s*-\s*explain O\(1\) design$/i,
-    /\s*-\s*derive and dry-run$/i,
-    /\s*-\s*explain two heaps$/i,
-    /\s*-\s*explain BFS shortest path$/i,
-    /\s*-\s*derive 2D DP$/i,
-    /\s*-\s*compare two pointers and stack$/i,
-    /\s*-\s*explain binary-search invariant$/i,
-    /\s*-\s*explain encoding$/i,
-    /\s*-\s*design review$/i,
-    /\s*-\s*two-pointer review$/i,
-    /\s*-\s*partition review$/i,
-    /\s*-\s*prefix\/hash review$/i,
-    /\s*-\s*window review$/i,
-    /\s*-\s*proof review$/i,
-    /\s*-\s*alternate binary-search bounds$/i,
-    /\s*-\s*stack method$/i,
-    /\s*-\s*deque method$/i,
-    /\s*-\s*heap method$/i,
-    /\s*-\s*recursive baseline$/i,
-    /\s*-\s*recursive tree$/i,
-    /\s*-\s*recursive$/i,
-    /\s*-\s*merge sort$/i,
-    /\s*-\s*quicksort$/i,
-    /\s*-\s*trie approach$/i,
-    /\s*-\s*multi-source BFS$/i,
-    /\s*-\s*DSU$/i,
-    /\s*-\s*greedy proof$/i,
-    /\s*-\s*greedy heap$/i,
-    /\s*-\s*greedy$/i,
-    /\s*-\s*tabulation$/i,
-    /\s*-\s*DP formulation$/i,
-    /\s*-\s*DP$/i,
-    /\s*-\s*2D$/i,
-    /\s*-\s*subset transform$/i,
-    /\s*-\s*minimum coins$/i,
-    /\s*-\s*unbounded knapsack$/i,
-    /\s*-\s*order matters$/i,
-    /\s*-\s*bitmask DP$/i,
-    /\s*-\s*bitmask$/i,
-    /\s*-\s*XOR$/i,
-    /\s*-\s*Sieve of Eratosthenes$/i,
-    /\s*-\s*binary exponentiation$/i,
-    /\s*-\s*cycle detection$/i,
-  ];
-  for (const pat of suffixPatterns) {
-    clean = clean.replace(pat, '');
-  }
-  return clean.trim();
+  return title
+    .replace(/\s*\(recursive\)$/i, '')
+    .replace(/\s*\(alternative approach\)$/i, '')
+    .replace(/\s*\(two-pointer approach\)$/i, '')
+    .replace(/\s*\(space optimisation\)$/i, '')
+    .replace(/\s*\(optimised variant\)$/i, '')
+    .replace(/\s*\(heap approach\)$/i, '')
+    .replace(/\s*\(optimised\)$/i, '')
+    .replace(/\s*\(greedy contrast exercise\)$/i, '')
+    .replace(/\s*\(Fenwick\/segment tree\)$/i, '')
+    .replace(/\s*\(Fenwick\/tree\)$/i, '')
+    .trim();
 }
 
-// 1. Parse calendar at a glance (topics & day numbers; dates overridden by official 11 Dec 2026 start)
-const calendarMap = new Map();
-for (const line of lines) {
-  const m = line.match(/^- \*\*Day (\d+) — (\d+) (\w+) (\d{4}) \((\w+)\):\*\* (.+)$/);
-  if (m) {
-    const dayNumber = parseInt(m[1], 10);
-    const official = computeOfficialDate(dayNumber);
-    const topic = m[6].trim();
-    calendarMap.set(dayNumber, { dayNumber, ...official, topic });
-  }
+const rawCsv = fs.readFileSync(csvPath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
+const csvLines = rawCsv.split('\n');
+const header = parseCsvLine(csvLines[0]);
+if (header[0] !== 'Assignment #' || header.length < 15) {
+  throw new Error(`Unexpected CSV header: ${header.join(',')}`);
 }
 
-// 2. Parse daily execution protocol
-const dailyExecutionProtocol = [];
-let inProtocol = false;
-for (const line of lines) {
-  if (line.startsWith('## Daily execution protocol')) { inProtocol = true; continue; }
-  if (inProtocol && line.startsWith('## ')) { inProtocol = false; break; }
-  if (inProtocol) {
-    const m = line.match(/^\d+\.\s+(.+)$/);
-    if (m) dailyExecutionProtocol.push(m[1].trim());
-  }
-}
-
-// 3. Parse Weekly checkpoints
-const weeklyCheckpoints = [];
-let inCheckpoints = false;
-for (const line of lines) {
-  if (line.startsWith('# Weekly checkpoints and quality gates')) { inCheckpoints = true; continue; }
-  if (inCheckpoints && line.startsWith('# ')) { inCheckpoints = false; break; }
-  if (inCheckpoints && line.startsWith('| After Day ')) {
-    const cols = line.split('|').map(s => s.trim()).filter(Boolean);
-    if (cols.length >= 2) {
-      const dm = cols[0].match(/After Day (\d+)/);
-      if (dm) {
-        weeklyCheckpoints.push({
-          afterDay: parseInt(dm[1], 10),
-          title: cols[0],
-          requiredEvidence: cols[1],
-        });
-      }
-    }
-  }
-}
-
-// 4. Parse Java implementation rules
-const javaImplementationRules = [];
-let inRules = false;
-for (const line of lines) {
-  if (line.startsWith('# Recommended Java implementation rules')) { inRules = true; continue; }
-  if (inRules && line.startsWith('# ')) { inRules = false; break; }
-  if (inRules && line.startsWith('- ')) {
-    javaImplementationRules.push(line.slice(2).trim());
-  }
-}
-
-// 5. Parse all 50 days
-const days = [];
-const dateMismatches = [];
+const ROADMAP_VERSION = 'v2-walmart-54d-650';
 const warnings = [];
+const allAssignments = [];
 
-let i = 0;
-while (i < lines.length) {
-  const dayHeader = lines[i].match(/^## Day (\d+) — (\d+) (\w+) (\d{4}): (.+)$/);
-  if (!dayHeader) {
-    i++;
-    continue;
+for (let i = 1; i < csvLines.length; i++) {
+  const cols = parseCsvLine(csvLines[i]);
+  if (cols.length < 10) continue;
+  const assignmentNumber = Number(cols[0]);
+  const dateIso = cols[1].trim();
+  const dsaDay = Number(cols[2]);
+  const dailySlot = Number(cols[3]);
+  const mode = cols[4].trim();
+  const priority = cols[5].trim();
+  const title = cols[6].trim();
+  const difficulty = cols[7].trim();
+  const topic = cols[8].trim();
+  const leetcodeSearchLink = cols[9].trim();
+
+  const expectedDsaDate = addDaysIso('2026-12-23', dsaDay - 1);
+  if (dateIso !== expectedDsaDate) {
+    warnings.push(
+      `CSV Assignment #${assignmentNumber} (DSA Day ${dsaDay}, Slot ${dailySlot}, "${title}") has Date ${dateIso} instead of expected ${expectedDsaDate} (preserved as-is from CSV).`
+    );
   }
 
-  const dayNumber = parseInt(dayHeader[1], 10);
-  const official = computeOfficialDate(dayNumber);
-  const fullDateDisplay = official.fullDateDisplay;
-  const dateIso = official.dateIso;
-  const topic = dayHeader[5].trim();
-  const cal = calendarMap.get(dayNumber);
-
-  if (!cal) {
-    warnings.push(`Day ${dayNumber} missing from 50-day calendar at a glance.`);
-  } else {
-    if (cal.dateIso !== dateIso) {
-      dateMismatches.push(`Day ${dayNumber}: calendar date ${cal.dateIso} != section date ${dateIso}`);
-    }
-    if (cal.topic !== topic) {
-      warnings.push(`Day ${dayNumber}: calendar topic "${cal.topic}" != section topic "${topic}"`);
-    }
-  }
-
-  const isCoreJava = dayNumber <= 6;
-  const dayObj = {
-    dayNumber,
+  const dateParts = formatDateParts(dateIso);
+  allAssignments.push({
+    id: `${ROADMAP_VERSION}-a-${assignmentNumber}`,
+    assignmentNumber,
     dateIso,
-    dateDisplay: official.dateDisplay,
-    weekday: official.weekday,
-    fullDateDisplay,
+    dateDisplay: dateParts.dateDisplay,
+    prepDay: dsaDay + 4,
+    dsaDay,
+    dailySlot,
+    mode,
+    priority,
+    title,
+    canonicalTitle: getCanonicalTitle(title),
+    difficulty,
     topic,
-    subtopics: [],
-    type: isCoreJava ? 'core-java' : 'dsa',
-  };
+    leetcodeSearchLink,
+  });
+}
 
-  i++;
-  let section = '';
-  const learnInOrder = [];
-  const codingDrills = [];
-  const exitCriteria = [];
-  const conceptsToMaster = [];
-  const activeSolve = [];
-  const approachBased = [];
-  const dailyChecklist = [];
+// 4 Core Java Foundation Days (19–22 Dec 2026)
+const CORE_JAVA_SPECS = [
+  {
+    prepDay: 1,
+    dateIso: '2026-12-19',
+    topic: 'Java Fundamentals, Syntax & Control Flow',
+    focus: 'Java fundamentals, syntax, variables, primitive/reference types, operators, input/output, conditionals, switch, loops and nested loops',
+    requiredOutcomes: 'Write small Java programs independently; trace control flow; use methods and parameters; understand arrays at a basic level.',
+    subtopics: [
+      'Java fundamentals, JDK/JRE/JVM & execution flow',
+      'Variables, primitive vs reference types & type casting',
+      'Operators, precedence & expressions',
+      'Input/output (Scanner & BufferedReader)',
+      'Conditionals (if/else, switch expressions)',
+      'Loops, nested loops, break & continue',
+    ],
+    exercises: [
+      'Write a menu-driven CLI calculator with switch and loops',
+      'Print numeric/star patterns using nested loops without copying',
+      'Trace integer overflow and narrowing conversions on sample inputs',
+    ],
+  },
+  {
+    prepDay: 2,
+    dateIso: '2026-12-20',
+    topic: 'Methods, Arrays, Strings & Core OOP',
+    focus: 'Methods, arrays, Strings, StringBuilder, OOP: classes, objects, constructors, encapsulation, inheritance, polymorphism, abstraction and interfaces',
+    requiredOutcomes: 'Explain and implement core OOP concepts; manipulate arrays and strings; distinguish String immutability and StringBuilder use.',
+    subtopics: [
+      'Methods, pass-by-value & overloading',
+      '1D/2D arrays & in-place traversal',
+      'String immutability, String pool & StringBuilder',
+      'Classes, objects, constructors & encapsulation',
+      'Inheritance, super & runtime polymorphism',
+      'Abstract classes & interfaces',
+    ],
+    exercises: [
+      'Reverse an array in-place and find the second largest element',
+      'Build a StringBuilder palindrome and character-frequency utility',
+      'Model BankAccount / Employee hierarchy demonstrating overriding and interfaces',
+    ],
+  },
+  {
+    prepDay: 3,
+    dateIso: '2026-12-21',
+    topic: 'Exceptions, Generics & Collections Framework',
+    focus: 'Exception handling, generics, Collections: List, Set, Map, Queue, Deque, ArrayList, HashSet, HashMap, PriorityQueue, sorting, Comparable, Comparator, equals/hashCode, basic lambdas',
+    requiredOutcomes: 'Choose suitable collections; perform common operations; explain hashing contracts and comparison; write basic collection-based Java code.',
+    subtopics: [
+      'Exception handling (checked vs unchecked, try/catch/finally, custom exceptions)',
+      'Generics (type parameters, bounds, wildcards)',
+      'List, Set, Map, Queue & Deque interfaces',
+      'ArrayList, HashSet, HashMap & PriorityQueue internals',
+      'equals/hashCode contract, Comparable & Comparator',
+      'Basic lambdas & functional interfaces',
+    ],
+    exercises: [
+      'Build a frequency counter using HashMap and sort entries with Comparator',
+      'Implement equals/hashCode for a custom value class and test in HashSet',
+      'Use PriorityQueue to find top-k elements from an array',
+    ],
+  },
+  {
+    prepDay: 4,
+    dateIso: '2026-12-22',
+    topic: 'DSA Overview, Complexity & Problem-Solving Bridge',
+    focus: 'DSA overview; arrays, strings, linked lists, stacks, queues, heaps, trees and graphs; brute force vs optimisation; Big-O; best/average/worst; time/space; recursion/call stack; constraints, edge cases, test cases',
+    requiredOutcomes: 'Identify constraints, outline brute force, recognise a plausible pattern/data structure, estimate complexity and test boundary cases.',
+    subtopics: [
+      'DSA overview: arrays, strings, linked lists, stacks, queues, heaps, trees & graphs',
+      'Brute force vs optimisation & pattern recognition',
+      'Big-O notation, best/average/worst cases & time/space complexity',
+      'Recursion & call-stack tracing',
+      'Constraints analysis, integer overflow & edge/test cases',
+    ],
+    exercises: [
+      'Implement iterative & recursive binary search from a blank file',
+      'Implement a stack and queue backed by ArrayDeque/arrays',
+      'Write boundary test cases (empty, single element, duplicates, negatives)',
+    ],
+  },
+];
 
-  while (i < lines.length && !lines[i].match(/^## Day \d+/) && !lines[i].startsWith('# Part II') && !lines[i].startsWith('# Weekly checkpoints')) {
-    const l = lines[i];
-    if (l.startsWith('### Learn in this order')) { section = 'learn'; i++; continue; }
-    if (l.startsWith('### Required coding drills')) { section = 'drills'; i++; continue; }
-    if (l.startsWith('### Day-end exit criteria')) { section = 'exit'; i++; continue; }
-    if (l.startsWith('### Concepts to master')) { section = 'concepts'; i++; continue; }
-    if (l.startsWith('### Active-Solve')) { section = 'active'; i++; continue; }
-    if (l.startsWith('### Approach-Based')) { section = 'approach'; i++; continue; }
-    if (l.startsWith('### Daily completion checklist')) { section = 'checklist'; i++; continue; }
+const days = [];
 
-    if (section === 'learn') {
-      const m = l.match(/^(\d+)\.\s+(.+)$/);
-      if (m) learnInOrder.push({ id: `d${dayNumber}-learn-${m[1]}`, text: m[2].trim() });
-    } else if (section === 'drills') {
-      const m = l.match(/^- \[ \] (.+)$/);
-      if (m) codingDrills.push({ id: `d${dayNumber}-drill-${codingDrills.length + 1}`, text: m[1].trim() });
-    } else if (section === 'exit') {
-      const m = l.match(/^- \[ \] (.+)$/);
-      if (m) exitCriteria.push({ id: `d${dayNumber}-exit-${exitCriteria.length + 1}`, text: m[1].trim() });
-    } else if (section === 'concepts') {
-      const m = l.match(/^- (.+)$/);
-      if (m) conceptsToMaster.push(m[1].trim());
-    } else if (section === 'checklist') {
-      const m = l.match(/^- \[ \] (.+)$/);
-      if (m) dailyChecklist.push({ id: `d${dayNumber}-chk-${dailyChecklist.length + 1}`, text: m[1].trim() });
-    } else if (section === 'active' && l.startsWith('|') && !l.startsWith('| #') && !l.startsWith('|---')) {
-      const cols = l.split('|').map(s => s.trim()).filter(Boolean);
-      if (cols.length >= 4) {
-        const order = parseInt(cols[0], 10);
-        const title = cols[1];
-        const difficulty = cols[2];
-        const priority = cols[3].replace(/\*\*/g, '').trim();
-        const canonicalTitle = getCanonicalTitle(title);
-        activeSolve.push({
-          id: `day-${String(dayNumber).padStart(2, '0')}-active-${order}`,
-          dayNumber,
-          dateIso,
-          dateDisplay: dayObj.dateDisplay,
-          topic,
-          track: 'active-solve',
-          order,
-          title,
-          canonicalTitle,
-          isReviewOrVariant: canonicalTitle !== title,
-          difficulty,
-          priority,
-        });
-      }
-    } else if (section === 'approach' && l.startsWith('|') && !l.startsWith('| #') && !l.startsWith('|---')) {
-      const cols = l.split('|').map(s => s.trim()).filter(Boolean);
-      if (cols.length >= 5) {
-        const order = parseInt(cols[0], 10);
-        const title = cols[1];
-        const difficulty = cols[2];
-        const priority = cols[3].replace(/\*\*/g, '').trim();
-        const expectedOutput = cols[4];
-        const canonicalTitle = getCanonicalTitle(title);
-        approachBased.push({
-          id: `day-${String(dayNumber).padStart(2, '0')}-approach-${order}`,
-          dayNumber,
-          dateIso,
-          dateDisplay: dayObj.dateDisplay,
-          topic,
-          track: 'approach-based',
-          order,
-          title,
-          canonicalTitle,
-          isReviewOrVariant: canonicalTitle !== title,
-          difficulty,
-          priority,
-          expectedOutput,
-        });
-      }
-    }
-    i++;
+for (const spec of CORE_JAVA_SPECS) {
+  const dp = formatDateParts(spec.dateIso);
+  days.push({
+    id: `${ROADMAP_VERSION}-day-${spec.prepDay}`,
+    prepDay: spec.prepDay,
+    dateIso: dp.dateIso,
+    dateDisplay: dp.dateDisplay,
+    weekday: dp.weekday,
+    fullDateDisplay: dp.fullDateDisplay,
+    topic: spec.topic,
+    type: 'core-java',
+    coreJava: {
+      focus: spec.focus,
+      requiredOutcomes: spec.requiredOutcomes,
+      subtopics: spec.subtopics.map((title, idx) => ({
+        id: `${ROADMAP_VERSION}-cj-${spec.prepDay}-sub-${idx + 1}`,
+        title,
+      })),
+      exercises: spec.exercises.map((text, idx) => ({
+        id: `${ROADMAP_VERSION}-cj-${spec.prepDay}-ex-${idx + 1}`,
+        text,
+      })),
+      checklist: [
+        { id: `${ROADMAP_VERSION}-cj-${spec.prepDay}-chk-1`, text: 'Review all core concepts and take closed-book notes' },
+        { id: `${ROADMAP_VERSION}-cj-${spec.prepDay}-chk-2`, text: 'Complete all Java coding exercises from a blank file' },
+        { id: `${ROADMAP_VERSION}-cj-${spec.prepDay}-chk-3`, text: 'Verify time/space complexity and edge cases' },
+        { id: `${ROADMAP_VERSION}-cj-${spec.prepDay}-chk-4`, text: 'Complete day-end self-assessment' },
+      ],
+      assessmentPrompt: spec.requiredOutcomes,
+    },
+  });
+}
+
+// 50 DSA Days (23 Dec 2026 – 10 Feb 2027)
+for (let dsaDay = 1; dsaDay <= 50; dsaDay++) {
+  const prepDay = dsaDay + 4;
+  const officialDateIso = addDaysIso('2026-12-23', dsaDay - 1);
+  const dp = formatDateParts(officialDateIso);
+  const dayAssignments = allAssignments.filter((a) => a.dsaDay === dsaDay);
+  const activeSolve = dayAssignments.filter((a) => a.mode === 'Active solve');
+  const approachBased = dayAssignments.filter((a) => a.mode === 'Approach-based');
+
+  const uniqueTopics = [];
+  for (const a of dayAssignments) {
+    if (!uniqueTopics.includes(a.topic)) uniqueTopics.push(a.topic);
   }
+  const topicSequence = uniqueTopics.join(' → ');
 
-  if (isCoreJava) {
-    dayObj.coreJava = { learnInOrder, codingDrills, exitCriteria };
-    dayObj.subtopics = learnInOrder.map(x => x.text);
-  } else {
-    dayObj.dsa = { conceptsToMaster, activeSolve, approachBased, dailyChecklist };
-    dayObj.subtopics = [
-      topic,
-      `Active Solve (${activeSolve.length})`,
-      `Approach-Based (${approachBased.length})`,
-    ];
-  }
-
-  days.push(dayObj);
+  days.push({
+    id: `${ROADMAP_VERSION}-day-${prepDay}`,
+    prepDay,
+    dsaDay,
+    dateIso: dp.dateIso,
+    dateDisplay: dp.dateDisplay,
+    weekday: dp.weekday,
+    fullDateDisplay: dp.fullDateDisplay,
+    topic: topicSequence,
+    type: 'dsa',
+    dsa: {
+      dsaDay,
+      topicSequence,
+      topics: uniqueTopics,
+      assignments: dayAssignments,
+      activeSolve,
+      approachBased,
+      dailyChecklist: [
+        { id: `${ROADMAP_VERSION}-dsa-${dsaDay}-chk-1`, text: 'Complete Must solve problems (slots 1–3) independently' },
+        { id: `${ROADMAP_VERSION}-dsa-${dsaDay}-chk-2`, text: 'Complete Need to solve problems (slots 4–6) with edge-case tests' },
+        { id: `${ROADMAP_VERSION}-dsa-${dsaDay}-chk-3`, text: 'Complete Should solve problems (slots 7–8) if core set is secure' },
+        { id: `${ROADMAP_VERSION}-dsa-${dsaDay}-chk-4`, text: 'Derive & dry-run Approach-based slots (slots 9–13)' },
+        { id: `${ROADMAP_VERSION}-dsa-${dsaDay}-chk-5`, text: 'Record complexity, mistakes, and revisit dates' },
+      ],
+    },
+  });
 }
 
 // Validation
-const allProblems = days.flatMap(d => d.dsa ? [...d.dsa.activeSolve, ...d.dsa.approachBased] : []);
-const activeSolveCount = days.reduce((acc, d) => acc + (d.dsa ? d.dsa.activeSolve.length : 0), 0);
-const approachBasedCount = days.reduce((acc, d) => acc + (d.dsa ? d.dsa.approachBased.length : 0), 0);
-
-const actualDifficulty = { Easy: 0, Medium: 0, Hard: 0, Total: allProblems.length };
+const difficultyCounts = { Easy: 0, Medium: 0, Hard: 0 };
 const priorityCounts = {
-  'Must Solve': 0,
-  'Need to Solve': 0,
-  'Should Solve': 0,
-  'Stretch': 0,
-  'Good to Solve': 0,
-  'Good to Know': 0,
+  'Must solve': 0,
+  'Need to solve': 0,
+  'Should solve': 0,
+  'Must see approach': 0,
+  'Should see approach': 0,
+  Stretch: 0,
 };
+const topicSet = new Set();
 
-for (const p of allProblems) {
-  if (actualDifficulty[p.difficulty] !== undefined) {
-    actualDifficulty[p.difficulty]++;
-  } else {
-    warnings.push(`Unknown difficulty "${p.difficulty}" on ${p.id}`);
-  }
-  if (priorityCounts[p.priority] !== undefined) {
-    priorityCounts[p.priority]++;
-  } else {
-    warnings.push(`Unknown priority "${p.priority}" on ${p.id}`);
-  }
+for (const a of allAssignments) {
+  difficultyCounts[a.difficulty] = (difficultyCounts[a.difficulty] ?? 0) + 1;
+  priorityCounts[a.priority] = (priorityCounts[a.priority] ?? 0) + 1;
+  topicSet.add(a.topic);
 }
 
-const statedDifficulty = { Easy: 250, Medium: 380, Hard: 70, Total: 700 };
-if (actualDifficulty.Easy !== statedDifficulty.Easy || actualDifficulty.Medium !== statedDifficulty.Medium || actualDifficulty.Hard !== statedDifficulty.Hard) {
-  warnings.push(
-    `Difficulty distribution mismatch: Roadmap header table states Easy=${statedDifficulty.Easy}, Medium=${statedDifficulty.Medium}, Hard=${statedDifficulty.Hard} (Total ${statedDifficulty.Total}), whereas the actual problem tables in Days 7–50 contain Easy=${actualDifficulty.Easy}, Medium=${actualDifficulty.Medium}, Hard=${actualDifficulty.Hard} (Total ${actualDifficulty.Total}).`
-  );
-}
+const activeSolveCount = allAssignments.filter((a) => a.mode === 'Active solve').length;
+const approachBasedCount = allAssignments.filter((a) => a.mode === 'Approach-based').length;
 
-const uniqueCanonicalProblems = new Set(allProblems.map(p => p.canonicalTitle.toLowerCase())).size;
-
-const validationReport = {
-  totalDays: days.length,
-  coreJavaDays: days.filter(d => d.type === 'core-java').length,
-  dsaDays: days.filter(d => d.type === 'dsa').length,
-  activeSolveCount,
-  approachBasedCount,
-  totalAssignments: allProblems.length,
-  uniqueCanonicalProblems,
-  statedDifficulty,
-  actualDifficulty,
-  priorityCounts,
-  dateMismatches,
-  warnings,
-  isValidStructure: days.length === 50 && activeSolveCount === 350 && approachBasedCount === 350 && dateMismatches.length === 0,
-};
+const isValidStructure =
+  days.length === 54 &&
+  days.filter((d) => d.type === 'core-java').length === 4 &&
+  days.filter((d) => d.type === 'dsa').length === 50 &&
+  allAssignments.length === 650 &&
+  activeSolveCount === 400 &&
+  approachBasedCount === 250 &&
+  difficultyCounts.Easy === 150 &&
+  difficultyCounts.Medium === 420 &&
+  difficultyCounts.Hard === 80;
 
 const metadata = {
-  title: '50-Day Java Core + DSA Interview Roadmap',
-  schedule: '11 December 2026 – 29 January 2027 (50 calendar days)',
-  startDateIso: '2026-12-11',
-  endDateIso: '2027-01-29',
-  target: 'Java Core foundation + sequential DSA preparation for fresher SDE/backend interviews.',
-  totalDays: 50,
-  coreJavaDays: 6,
-  dsaDays: 44,
-  dailyExecutionProtocol,
-  javaImplementationRules,
-  weeklyCheckpoints,
+  roadmapVersion: ROADMAP_VERSION,
+  title: '54-Day Java Core + DSA Command Centre',
+  schedule: '19 December 2026 – 10 February 2027 (54 calendar days)',
+  startDateIso: '2026-12-19',
+  endDateIso: '2027-02-10',
+  coreJavaStartIso: '2026-12-19',
+  coreJavaEndIso: '2026-12-22',
+  dsaStartIso: '2026-12-23',
+  dsaEndIso: '2027-02-10',
+  totalDays: 54,
+  coreJavaDays: 4,
+  dsaDays: 50,
+  totalAssignments: allAssignments.length,
+  activeSolveCount,
+  approachBasedCount,
 };
 
-const tsContent = `// AUTO-GENERATED FROM src/data/roadmap.md BY scripts/generate-roadmap.mjs
-// Do not edit manually; source of truth is src/data/roadmap.md
+const validationReport = {
+  roadmapVersion: ROADMAP_VERSION,
+  totalDays: days.length,
+  coreJavaDays: days.filter((d) => d.type === 'core-java').length,
+  dsaDays: days.filter((d) => d.type === 'dsa').length,
+  totalAssignments: allAssignments.length,
+  activeSolveCount,
+  approachBasedCount,
+  difficultyCounts,
+  priorityCounts,
+  uniqueTopics: Array.from(topicSet),
+  warnings,
+  isValidStructure,
+};
 
-import type { RoadmapDay, RoadmapMetadata, ValidationReport, ProblemAssignment } from '../types/roadmap';
+const tsOutput = `// AUTO-GENERATED FROM src/data/Walmart_SDE1_650_DSA_Assignments.csv BY scripts/generate-roadmap.mjs
+// Do not edit manually.
+
+import type { ProblemAssignment, RoadmapDay, RoadmapMetadata, ValidationReport } from '../types/roadmap';
 
 export const ROADMAP_METADATA: RoadmapMetadata = ${JSON.stringify(metadata, null, 2)};
 
@@ -383,9 +366,9 @@ export const ROADMAP_VALIDATION: ValidationReport = ${JSON.stringify(validationR
 export const ROADMAP_DAYS: RoadmapDay[] = ${JSON.stringify(days, null, 2)};
 
 export const ALL_PROBLEM_ASSIGNMENTS: ProblemAssignment[] = ROADMAP_DAYS.flatMap(
-  (day) => (day.dsa ? [...day.dsa.activeSolve, ...day.dsa.approachBased] : [])
+  (day) => (day.dsa ? day.dsa.assignments : [])
 );
 `;
 
-fs.writeFileSync(outPath, tsContent, 'utf8');
+fs.writeFileSync(outPath, tsOutput, 'utf8');
 console.log('Validation Report:', JSON.stringify(validationReport, null, 2));

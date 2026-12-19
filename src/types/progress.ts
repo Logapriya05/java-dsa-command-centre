@@ -1,23 +1,38 @@
-export type ProblemStatus =
-  | 'Not Started'
-  | 'In Progress'
+export type AssignmentStatus =
+  | 'Not started'
+  | 'In progress'
+  | 'Approach understood'
   | 'Solved'
-  | 'Approach Understood'
-  | 'Needs Revision';
+  | 'Needs revision';
 
-export type ProblemConfidence = 'none' | 'green' | 'yellow' | 'red';
+export type CoreJavaTopicStatus =
+  | 'Not started'
+  | 'Learning'
+  | 'Practised'
+  | 'Completed'
+  | 'Needs revision';
 
-export interface ProblemProgress {
-  status: ProblemStatus;
+export type AttemptType = 'none' | 'independent' | 'hint' | 'editorial';
+
+export interface AssignmentProgress {
+  assignmentId: string;
+  assignmentNumber: number;
+  status: AssignmentStatus;
   approachUnderstood: boolean;
   codeImplemented: boolean;
   needsRevision: boolean;
-  confidence: ProblemConfidence;
-  notes: string;
-  complexity?: string;
-  lastUpdated: string;
-  nextRevisionDate?: string;
+  attemptType: AttemptType;
+  masteryScore: number; // 0..5
+  attemptNotes: string;
+  bruteForceApproach: string;
+  optimisedApproach: string;
+  javaCodeNotes: string;
+  timeComplexity: string;
+  spaceComplexity: string;
+  edgeCasesReviewed: boolean;
+  revisitDate: string; // YYYY-MM-DD or ''
   revisionCount: number;
+  updatedAt: string;
 }
 
 export interface DailyStudyChecklist {
@@ -29,19 +44,24 @@ export interface DailyStudyChecklist {
   dailyAssessmentCompleted: boolean;
 }
 
-export interface DayChecklistState {
+export interface DayProgress {
+  prepDay: number;
   items: Record<string, boolean>;
+  coreJavaSubtopicStatuses: Record<string, CoreJavaTopicStatus>;
   studyChecklist: DailyStudyChecklist;
+  conceptNotes: string;
   dailyNotes: string;
+  assessmentNotes: string;
   reflection: string;
+  updatedAt: string;
 }
 
 export type NoteCategory =
-  | 'java-concept'
-  | 'dsa-pattern'
-  | 'approach'
+  | 'java'
+  | 'dsa'
+  | 'pattern'
   | 'mistake'
-  | 'optimized-solution'
+  | 'complexity'
   | 'interview-explanation'
   | 'daily-reflection';
 
@@ -49,8 +69,8 @@ export interface NoteEntry {
   id: string;
   title: string;
   category: NoteCategory;
-  dayNumber?: number;
-  problemId?: string;
+  prepDay?: number;
+  assignmentId?: string;
   content: string;
   tags: string[];
   createdAt: string;
@@ -59,9 +79,12 @@ export interface NoteEntry {
 
 export interface UserProgressState {
   version: number;
+  roadmapVersion: string;
   theme: 'light' | 'dark';
-  problems: Record<string, ProblemProgress>;
-  days: Record<number, DayChecklistState>;
+  assignments: Record<string, AssignmentProgress>;
+  days: Record<number, DayProgress>;
   notes: NoteEntry[];
-  checkpoints: Record<number, boolean>;
+  updatedAt: string;
 }
+
+export type SyncStatus = 'local-only' | 'syncing' | 'synced' | 'offline-queued' | 'error';

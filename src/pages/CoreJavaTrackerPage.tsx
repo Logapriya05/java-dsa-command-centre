@@ -3,11 +3,21 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Coffee } from 'lucide-react';
 import { ROADMAP_DAYS } from '../data/roadmapData';
 import { useProgress } from '../context/ProgressContext';
-import { getDayCompletion, getDayState } from '../utils/progressCalculations';
+import type { CoreJavaTopicStatus } from '../types/progress';
+import { getDayCompletion, getDayProgress } from '../utils/progressCalculations';
+import { StatusBadge } from '../components/Badges';
 import { ProgressBar } from '../components/ProgressBar';
 
+const TOPIC_STATUSES: CoreJavaTopicStatus[] = [
+  'Not started',
+  'Learning',
+  'Practised',
+  'Completed',
+  'Needs revision',
+];
+
 export const CoreJavaTrackerPage: React.FC = () => {
-  const { state, toggleChecklistItem } = useProgress();
+  const { state, toggleChecklistItem, setCoreJavaSubtopicStatus } = useProgress();
 
   const coreJavaDays = useMemo(
     () => ROADMAP_DAYS.filter((d) => d.type === 'core-java' && d.coreJava),
@@ -35,17 +45,19 @@ export const CoreJavaTrackerPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300">
             <Coffee className="h-5 w-5" />
-            <span className="text-xs font-semibold uppercase tracking-wider">Part I · Days 1–6</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">
+              Core Java Foundation · 19–22 December 2026 (4 Days)
+            </span>
           </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">Core Java Tracker</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">Core Java Foundation Tracker</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Track every Core Java topic, coding drill, and exit criterion from the roadmap.
+            Track each Java topic independently (Not started, Learning, Practised, Completed, Needs revision).
           </p>
         </div>
 
         <div className="w-full sm:w-64">
           <div className="flex justify-between text-xs font-medium mb-1.5">
-            <span>Core Java Completion</span>
+            <span>Foundation Completion</span>
             <span className="tabular-nums font-semibold">
               {overall.completed}/{overall.total} ({overall.percentage}%)
             </span>
@@ -57,20 +69,21 @@ export const CoreJavaTrackerPage: React.FC = () => {
       <div className="space-y-5">
         {coreJavaDays.map((day) => {
           const cj = day.coreJava!;
-          const dayState = getDayState(state, day.dayNumber);
+          const dayState = getDayProgress(state, day.prepDay);
           const comp = getDayCompletion(day, state);
 
           return (
             <div
-              key={day.dayNumber}
+              key={day.id}
               className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
                 <div>
                   <span className="font-mono text-xs font-semibold text-purple-600 dark:text-purple-400">
-                    DAY {String(day.dayNumber).padStart(2, '0')} · {day.fullDateDisplay}
+                    PREP DAY {String(day.prepDay).padStart(2, '0')} · {day.fullDateDisplay} ({day.weekday})
                   </span>
                   <h2 className="mt-1 text-lg font-semibold">{day.topic}</h2>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{cj.requiredOutcomes}</p>
                 </div>
                 <div className="flex items-center gap-4">
                   <div className="w-36">
@@ -81,7 +94,7 @@ export const CoreJavaTrackerPage: React.FC = () => {
                     />
                   </div>
                   <Link
-                    to={`/day/${day.dayNumber}`}
+                    to={`/day/${day.prepDay}`}
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
                     <span>Workspace</span>
@@ -91,54 +104,67 @@ export const CoreJavaTrackerPage: React.FC = () => {
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <div className="lg:col-span-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
-                    Subtopics ({cj.learnInOrder.filter((i) => dayState.items[i.id]).length}/{cj.learnInOrder.length})
+                <div className="lg:col-span-2 space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Subtopics ({cj.subtopics.filter((s) => dayState.coreJavaSubtopicStatuses[s.id] === 'Completed').length}/{cj.subtopics.length} completed)
                   </h3>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {cj.learnInOrder.map((item, idx) => {
-                      const checked = Boolean(dayState.items[item.id]);
-                      return (
-                        <label
-                          key={item.id}
-                          className="flex items-start gap-2.5 rounded-lg border border-slate-100 p-2.5 text-xs cursor-pointer hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleChecklistItem(day.dayNumber, item.id)}
-                            className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-purple-600"
-                          />
-                          <span className={checked ? 'line-through text-slate-400' : ''}>
-                            {idx + 1}. {item.text}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                  {cj.subtopics.map((sub) => {
+                    const status = dayState.coreJavaSubtopicStatuses[sub.id] ?? 'Not started';
+                    return (
+                      <div
+                        key={sub.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-2.5 text-xs dark:border-slate-800"
+                      >
+                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                          {sub.title}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <StatusBadge status={status} />
+                          <select
+                            value={status}
+                            aria-label={`Status for ${sub.title}`}
+                            onChange={(e) =>
+                              setCoreJavaSubtopicStatus(
+                                day.prepDay,
+                                sub.id,
+                                e.target.value as CoreJavaTopicStatus
+                              )
+                            }
+                            className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-800"
+                          >
+                            {TOPIC_STATUSES.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className="space-y-4">
                   <div>
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                      Coding Drills
+                      Java Exercises
                     </h3>
                     <div className="space-y-1.5">
-                      {cj.codingDrills.map((drill) => {
-                        const checked = Boolean(dayState.items[drill.id]);
+                      {cj.exercises.map((ex) => {
+                        const checked = Boolean(dayState.items[ex.id]);
                         return (
                           <label
-                            key={drill.id}
-                            className="flex items-center gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-xs cursor-pointer dark:border-slate-800 dark:bg-slate-800/40"
+                            key={ex.id}
+                            className="flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-xs cursor-pointer dark:border-slate-800 dark:bg-slate-800/40"
                           >
                             <input
                               type="checkbox"
                               checked={checked}
-                              onChange={() => toggleChecklistItem(day.dayNumber, drill.id)}
-                              className="h-3.5 w-3.5 rounded border-slate-300 text-purple-600"
+                              onChange={() => toggleChecklistItem(day.prepDay, ex.id)}
+                              className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-purple-600"
                             />
                             <span className={checked ? 'line-through text-slate-400' : ''}>
-                              {drill.text}
+                              {ex.text}
                             </span>
                           </label>
                         );
@@ -148,24 +174,24 @@ export const CoreJavaTrackerPage: React.FC = () => {
 
                   <div>
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                      Exit Criteria
+                      Daily Checklist
                     </h3>
                     <div className="space-y-1.5">
-                      {cj.exitCriteria.map((crit) => {
-                        const checked = Boolean(dayState.items[crit.id]);
+                      {cj.checklist.map((chk) => {
+                        const checked = Boolean(dayState.items[chk.id]);
                         return (
                           <label
-                            key={crit.id}
-                            className="flex items-center gap-2 rounded-lg border border-slate-100 px-2.5 py-2 text-xs cursor-pointer dark:border-slate-800"
+                            key={chk.id}
+                            className="flex items-start gap-2 rounded-lg border border-slate-100 px-2.5 py-2 text-xs cursor-pointer dark:border-slate-800"
                           >
                             <input
                               type="checkbox"
                               checked={checked}
-                              onChange={() => toggleChecklistItem(day.dayNumber, crit.id)}
-                              className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600"
+                              onChange={() => toggleChecklistItem(day.prepDay, chk.id)}
+                              className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-emerald-600"
                             />
                             <span className={checked ? 'line-through text-slate-400' : ''}>
-                              {crit.text}
+                              {chk.text}
                             </span>
                           </label>
                         );

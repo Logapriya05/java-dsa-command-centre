@@ -21,78 +21,59 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ALL_PROBLEM_ASSIGNMENTS, ROADMAP_DAYS, ROADMAP_VALIDATION } from '../data/roadmapData';
+import { ALL_PROBLEM_ASSIGNMENTS, ROADMAP_DAYS, ROADMAP_METADATA, ROADMAP_VALIDATION } from '../data/roadmapData';
 import { useProgress } from '../context/ProgressContext';
 import {
   computeDashboardMetrics,
+  getAssignmentProgress,
   getCurrentRoadmapDay,
-  getDayState,
-  getProblemProgress,
-  isProblemCompleted,
+  getDayProgress,
+  isAssignmentCompleted,
 } from '../utils/progressCalculations';
 import { DifficultyBadge, PriorityBadge, StatusBadge, TrackBadge } from '../components/Badges';
 import { ProgressBar } from '../components/ProgressBar';
 
 export const OverviewDashboard: React.FC = () => {
-  const { state, toggleChecklistItem } = useProgress();
+  const { state, setCoreJavaSubtopicStatus } = useProgress();
   const metrics = useMemo(() => computeDashboardMetrics(state), [state]);
   const currentInfo = useMemo(() => getCurrentRoadmapDay(), []);
   const today = currentInfo.day;
-  const todayState = getDayState(state, today.dayNumber);
+  const todayState = getDayProgress(state, today.prepDay);
 
   const todayCompletion = useMemo(
-    () => metrics.dayStats.find((d) => d.day.dayNumber === today.dayNumber)!,
-    [metrics.dayStats, today.dayNumber]
+    () => metrics.dayStats.find((d) => d.day.prepDay === today.prepDay)!,
+    [metrics.dayStats, today.prepDay]
   );
 
-  const upcomingDays = useMemo(() => {
-    return ROADMAP_DAYS.filter(
-      (d) => d.dayNumber > today.dayNumber && d.dayNumber <= today.dayNumber + 5
-    );
-  }, [today.dayNumber]);
+  const upcomingDays = useMemo(
+    () => ROADMAP_DAYS.filter((d) => d.prepDay > today.prepDay && d.prepDay <= today.prepDay + 5),
+    [today.prepDay]
+  );
 
   const difficultyChartData = useMemo(() => {
     const counts = {
-      Easy: { solved: 0, total: ROADMAP_VALIDATION.actualDifficulty.Easy },
-      Medium: { solved: 0, total: ROADMAP_VALIDATION.actualDifficulty.Medium },
-      Hard: { solved: 0, total: ROADMAP_VALIDATION.actualDifficulty.Hard },
+      Easy: { solved: 0, total: ROADMAP_VALIDATION.difficultyCounts.Easy },
+      Medium: { solved: 0, total: ROADMAP_VALIDATION.difficultyCounts.Medium },
+      Hard: { solved: 0, total: ROADMAP_VALIDATION.difficultyCounts.Hard },
     };
-    for (const p of ALL_PROBLEM_ASSIGNMENTS) {
-      const prog = getProblemProgress(state, p.id);
-      if (isProblemCompleted(prog, p.track)) {
-        counts[p.difficulty].solved++;
+    for (const a of ALL_PROBLEM_ASSIGNMENTS) {
+      const prog = getAssignmentProgress(state, a);
+      if (isAssignmentCompleted(prog, a.mode)) {
+        counts[a.difficulty].solved++;
       }
     }
     return [
-      {
-        name: 'Easy',
-        Solved: counts.Easy.solved,
-        Pending: counts.Easy.total - counts.Easy.solved,
-        Total: counts.Easy.total,
-        color: '#10b981',
-      },
-      {
-        name: 'Medium',
-        Solved: counts.Medium.solved,
-        Pending: counts.Medium.total - counts.Medium.solved,
-        Total: counts.Medium.total,
-        color: '#f59e0b',
-      },
-      {
-        name: 'Hard',
-        Solved: counts.Hard.solved,
-        Pending: counts.Hard.total - counts.Hard.solved,
-        Total: counts.Hard.total,
-        color: '#f43f5e',
-      },
+      { name: 'Easy', Solved: counts.Easy.solved, Pending: counts.Easy.total - counts.Easy.solved },
+      { name: 'Medium', Solved: counts.Medium.solved, Pending: counts.Medium.total - counts.Medium.solved },
+      { name: 'Hard', Solved: counts.Hard.solved, Pending: counts.Hard.total - counts.Hard.solved },
     ];
   }, [state]);
 
   const trackChartData = [
-    { name: 'Core Java', completion: metrics.coreJavaCompletion, fill: '#9333ea' },
-    { name: 'DSA', completion: metrics.dsaCompletion, fill: '#2563eb' },
-    { name: 'Active Solve', completion: metrics.activeSolveCompletion, fill: '#0284c7' },
-    { name: 'Approach-Based', completion: metrics.approachBasedCompletion, fill: '#0d9488' },
+    { name: 'Core Java (4d)', completion: metrics.coreJavaCompletion, fill: '#9333ea' },
+    { name: 'DSA (50d)', completion: metrics.dsaCompletion, fill: '#2563eb' },
+    { name: 'Active Solve (400)', completion: metrics.activeSolveCompletion, fill: '#0284c7' },
+    { name: 'Approach-Based (250)', completion: metrics.approachBasedCompletion, fill: '#0d9488' },
   ];
 
   return (
@@ -103,11 +84,12 @@ export const OverviewDashboard: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <TrackBadge type={today.type} />
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              11 Dec 2026 – 29 Jan 2027 (50 Days)
+              {ROADMAP_METADATA.schedule} · {currentInfo.statusLabel}
             </span>
           </div>
           <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
-            Day {String(today.dayNumber).padStart(2, '0')}: {today.topic}
+            Prep Day {String(today.prepDay).padStart(2, '0')}
+            {today.dsaDay ? ` (DSA Day ${String(today.dsaDay).padStart(2, '0')})` : ''}: {today.topic}
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             {today.fullDateDisplay} ({today.weekday}) · {todayCompletion.completedUnits} of{' '}
@@ -117,7 +99,7 @@ export const OverviewDashboard: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
-            to={`/day/${today.dayNumber}`}
+            to={`/day/${today.prepDay}`}
             className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500"
           >
             <span>Open Today&apos;s Workspace</span>
@@ -128,7 +110,7 @@ export const OverviewDashboard: React.FC = () => {
             className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <Calendar className="h-4 w-4" />
-            <span>Full 50-Day Plan</span>
+            <span>Full 54-Day Plan</span>
           </Link>
         </div>
       </div>
@@ -138,7 +120,7 @@ export const OverviewDashboard: React.FC = () => {
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Roadmap Progress
+              54-Day Journey
             </span>
             <Target className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           </div>
@@ -158,7 +140,7 @@ export const OverviewDashboard: React.FC = () => {
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Problem Assignments
+              DSA Assignments
             </span>
             <ListChecks className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </div>
@@ -175,29 +157,29 @@ export const OverviewDashboard: React.FC = () => {
             />
           </div>
           <div className="mt-2.5 flex justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>{metrics.pendingAssignments} pending</span>
-            <span>{ROADMAP_VALIDATION.uniqueCanonicalProblems} unique titles</span>
+            <span>{metrics.activeSolveCompleted}/400 Active</span>
+            <span>{metrics.approachBasedCompleted}/250 Approach</span>
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Track Breakdown
+              Phase Progress
             </span>
             <Layers className="h-4 w-4 text-purple-600 dark:text-purple-400" />
           </div>
           <div className="mt-3 space-y-2.5">
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="font-medium text-purple-700 dark:text-purple-300">Core Java (Days 1–6)</span>
+                <span className="font-medium text-purple-700 dark:text-purple-300">Core Java (19–22 Dec)</span>
                 <span className="tabular-nums font-semibold">{metrics.coreJavaCompletion}%</span>
               </div>
               <ProgressBar value={metrics.coreJavaCompletion} colorClass="bg-purple-600 dark:bg-purple-500" heightClass="h-1.5" />
             </div>
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span className="font-medium text-blue-700 dark:text-blue-300">DSA (Days 7–50)</span>
+                <span className="font-medium text-blue-700 dark:text-blue-300">DSA (23 Dec–10 Feb)</span>
                 <span className="tabular-nums font-semibold">{metrics.dsaCompletion}%</span>
               </div>
               <ProgressBar value={metrics.dsaCompletion} colorClass="bg-blue-600 dark:bg-blue-500" heightClass="h-1.5" />
@@ -228,31 +210,21 @@ export const OverviewDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Track Progress + Charts */}
+      {/* Charts */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-semibold">DSA Difficulty Distribution (700 Slots)</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Solved vs. remaining across Easy (250), Medium (380), and Hard (70)
-              </p>
-            </div>
-          </div>
-          <div className="h-64 w-full">
+          <h2 className="text-base font-semibold">DSA Difficulty Distribution (650 Slots)</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Solved vs. remaining across Easy (150), Medium (420), and Hard (80)
+          </p>
+          <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={difficultyChartData} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" className="dark:opacity-20" />
                 <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                 <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: '8px',
-                    border: '1px solid #e2e8f0',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="Solved" stackId="a" fill="#10b981" radius={[0, 0, 0, 0]} />
+                <Tooltip />
+                <Bar dataKey="Solved" stackId="a" fill="#10b981" />
                 <Bar dataKey="Pending" stackId="a" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -260,22 +232,18 @@ export const OverviewDashboard: React.FC = () => {
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-semibold">Completion by Track</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Active Solve ({metrics.activeSolveCompleted}/350) vs Approach-Based ({metrics.approachBasedCompleted}/350)
-              </p>
-            </div>
-          </div>
-          <div className="h-64 w-full">
+          <h2 className="text-base font-semibold">Completion by Phase &amp; Mode</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Active Solve ({metrics.activeSolveCompleted}/400) vs Approach-Based ({metrics.approachBasedCompleted}/250)
+          </p>
+          <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={trackChartData} layout="vertical" margin={{ top: 8, right: 24, left: 24, bottom: 0 }}>
+              <BarChart data={trackChartData} layout="vertical" margin={{ top: 8, right: 24, left: 28, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" className="dark:opacity-20" />
                 <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 12 }} unit="%" />
-                <YAxis dataKey="name" type="category" tick={{ fontSize: 12 }} width={105} />
+                <YAxis dataKey="name" type="category" tick={{ fontSize: 11 }} width={130} />
                 <Tooltip formatter={(v) => `${v}%`} />
-                <Bar dataKey="completion" radius={[0, 4, 4, 0]} barSize={24}>
+                <Bar dataKey="completion" radius={[0, 4, 4, 0]} barSize={22}>
                   {trackChartData.map((entry) => (
                     <Cell key={entry.name} fill={entry.fill} />
                   ))}
@@ -286,104 +254,85 @@ export const OverviewDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Today's Tasks & Upcoming Topics */}
+      {/* Today's Focus + Recent Activity + Upcoming */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-semibold">
-                Today&apos;s Tasks — Day {String(today.dayNumber).padStart(2, '0')}
+                Today&apos;s Focus — Prep Day {String(today.prepDay).padStart(2, '0')}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">{today.topic}</p>
             </div>
             <Link
-              to={`/day/${today.dayNumber}`}
+              to={`/day/${today.prepDay}`}
               className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
             >
-              View full workspace →
+              Open workspace →
             </Link>
           </div>
 
           {today.type === 'core-java' && today.coreJava ? (
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-purple-700 dark:text-purple-300 mb-2">
-                  Required Coding Drills
-                </h3>
-                <div className="space-y-2">
-                  {today.coreJava.codingDrills.map((drill) => {
-                    const checked = Boolean(todayState.items[drill.id]);
-                    return (
-                      <label
-                        key={drill.id}
-                        className="flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2.5 text-sm cursor-pointer hover:bg-slate-100/80 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleChecklistItem(today.dayNumber, drill.id)}
-                          className="h-4 w-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500"
-                        />
-                        <span className={checked ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200'}>
-                          {drill.text}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Learn in Order ({today.coreJava.learnInOrder.filter((i) => todayState.items[i.id]).length}/{today.coreJava.learnInOrder.length})
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {today.coreJava.learnInOrder.slice(0, 6).map((item) => {
-                    const checked = Boolean(todayState.items[item.id]);
-                    return (
-                      <label
-                        key={item.id}
-                        className="flex items-start gap-2.5 rounded-lg border border-slate-100 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleChecklistItem(today.dayNumber, item.id)}
-                          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-purple-600"
-                        />
-                        <span className={checked ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-300'}>
-                          {item.text}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
+            <div className="space-y-3">
+              <p className="text-xs text-slate-600 dark:text-slate-300 bg-purple-50/60 dark:bg-purple-950/30 rounded-lg p-3">
+                <span className="font-semibold">Required outcomes:</span> {today.coreJava.requiredOutcomes}
+              </p>
+              <div className="space-y-2">
+                {today.coreJava.subtopics.map((sub) => {
+                  const status = todayState.coreJavaSubtopicStatuses[sub.id] ?? 'Not started';
+                  return (
+                    <div
+                      key={sub.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-xs dark:border-slate-800"
+                    >
+                      <span className="font-medium text-slate-800 dark:text-slate-200">{sub.title}</span>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={status} />
+                        <select
+                          value={status}
+                          aria-label={`Status for ${sub.title}`}
+                          onChange={(e) =>
+                            setCoreJavaSubtopicStatus(today.prepDay, sub.id, e.target.value as typeof status)
+                          }
+                          className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-800"
+                        >
+                          <option value="Not started">Not started</option>
+                          <option value="Learning">Learning</option>
+                          <option value="Practised">Practised</option>
+                          <option value="Completed">Completed</option>
+                          <option value="Needs revision">Needs revision</option>
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ) : (
             today.dsa && (
-              <div className="space-y-2.5">
-                {today.dsa.activeSolve.map((prob) => {
-                  const prog = getProblemProgress(state, prob.id);
+              <div className="space-y-2">
+                {today.dsa.activeSolve.slice(0, 8).map((a) => {
+                  const prog = getAssignmentProgress(state, a);
                   return (
                     <Link
-                      key={prob.id}
-                      to={`/day/${today.dayNumber}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2.5 text-sm hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800"
+                      key={a.id}
+                      to={`/day/${today.prepDay}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         <CheckCircle2
                           className={`h-4 w-4 shrink-0 ${
-                            isProblemCompleted(prog, 'active-solve')
+                            isAssignmentCompleted(prog, 'Active solve')
                               ? 'text-emerald-500'
                               : 'text-slate-300 dark:text-slate-600'
                           }`}
                         />
-                        <span className="font-medium truncate">{prob.title}</span>
+                        <span className="font-mono text-slate-400">#{a.dailySlot}</span>
+                        <span className="font-medium truncate">{a.title}</span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <DifficultyBadge difficulty={prob.difficulty} />
-                        <PriorityBadge priority={prob.priority} />
+                      <div className="flex items-center gap-1.5">
+                        <DifficultyBadge difficulty={a.difficulty} />
+                        <PriorityBadge priority={a.priority} />
                         <StatusBadge status={prog.status} />
                       </div>
                     </Link>
@@ -394,29 +343,57 @@ export const OverviewDashboard: React.FC = () => {
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold">Upcoming Topics</h2>
-            <Clock className="h-4 w-4 text-slate-400" />
+        <div className="space-y-6">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-semibold">Upcoming Days</h2>
+              <Clock className="h-4 w-4 text-slate-400" />
+            </div>
+            <div className="space-y-2.5">
+              {upcomingDays.map((d) => (
+                <Link
+                  key={d.prepDay}
+                  to={`/day/${d.prepDay}`}
+                  className="block rounded-lg border border-slate-100 p-2.5 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-slate-500">
+                      Prep {String(d.prepDay).padStart(2, '0')}
+                      {d.dsaDay ? ` · DSA ${String(d.dsaDay).padStart(2, '0')}` : ''} · {d.dateDisplay}
+                    </span>
+                    <TrackBadge type={d.type} />
+                  </div>
+                  <div className="mt-1 text-xs font-medium text-slate-900 dark:text-slate-100 line-clamp-1">
+                    {d.topic}
+                  </div>
+                </Link>
+              ))}
+            </div>
           </div>
-          <div className="space-y-3">
-            {upcomingDays.map((d) => (
-              <Link
-                key={d.dayNumber}
-                to={`/day/${d.dayNumber}`}
-                className="block rounded-lg border border-slate-100 p-3 hover:border-slate-300 hover:bg-slate-50/70 transition-colors dark:border-slate-800 dark:hover:border-slate-700 dark:hover:bg-slate-800/50"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    Day {String(d.dayNumber).padStart(2, '0')} · {d.dateDisplay}
-                  </span>
-                  <TrackBadge type={d.type} />
-                </div>
-                <div className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {d.topic}
-                </div>
-              </Link>
-            ))}
+
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-base font-semibold mb-3">Recent Activity</h2>
+            {metrics.recentAssignments.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No assignment updates yet. Start tracking problems in Today&apos;s Workspace.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {metrics.recentAssignments.map((a) => {
+                  const prog = getAssignmentProgress(state, a);
+                  return (
+                    <Link
+                      key={a.id}
+                      to={`/day/${a.prepDay}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-xs dark:border-slate-800"
+                    >
+                      <span className="font-medium truncate">{a.title}</span>
+                      <StatusBadge status={prog.status} />
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -1,54 +1,53 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpDown, Link2, Search } from 'lucide-react';
-import { ALL_PROBLEM_ASSIGNMENTS, ROADMAP_DAYS } from '../data/roadmapData';
+import { ArrowUpDown, ExternalLink, Link2, Search } from 'lucide-react';
+import { ALL_PROBLEM_ASSIGNMENTS, ROADMAP_DAYS, ROADMAP_VALIDATION } from '../data/roadmapData';
 import { useProgress } from '../context/ProgressContext';
-import type { Difficulty, Priority, ProblemTrack } from '../types/roadmap';
-import type { ProblemStatus } from '../types/progress';
-import { getProblemProgress } from '../utils/progressCalculations';
+import type { AssignmentMode, Difficulty, Priority } from '../types/roadmap';
+import type { AssignmentStatus } from '../types/progress';
+import { getAssignmentProgress } from '../utils/progressCalculations';
 import { DifficultyBadge, PriorityBadge, StatusBadge } from '../components/Badges';
 
 type SortField = 'sequence' | 'difficulty' | 'priority' | 'status';
 
 const DIFFICULTY_RANK: Record<Difficulty, number> = { Easy: 1, Medium: 2, Hard: 3 };
 const PRIORITY_RANK: Record<Priority, number> = {
-  'Must Solve': 1,
-  'Need to Solve': 2,
-  'Should Solve': 3,
-  Stretch: 4,
-  'Good to Solve': 5,
-  'Good to Know': 6,
+  'Must solve': 1,
+  'Need to solve': 2,
+  'Should solve': 3,
+  'Must see approach': 4,
+  'Should see approach': 5,
+  Stretch: 6,
 };
-const STATUS_RANK: Record<ProblemStatus, number> = {
-  'Needs Revision': 1,
-  'In Progress': 2,
-  'Not Started': 3,
-  'Approach Understood': 4,
+const STATUS_RANK: Record<AssignmentStatus, number> = {
+  'Needs revision': 1,
+  'In progress': 2,
+  'Not started': 3,
+  'Approach understood': 4,
   Solved: 5,
 };
 
 const PAGE_SIZE = 50;
 
 export const ProblemBankPage: React.FC = () => {
-  const { state, updateProblemProgress } = useProgress();
+  const { state, updateAssignmentProgress } = useProgress();
   const [search, setSearch] = useState('');
   const [topicFilter, setTopicFilter] = useState('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | Difficulty>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | Priority>('all');
-  const [trackFilter, setTrackFilter] = useState<'all' | ProblemTrack>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | ProblemStatus>('all');
-  const [dayFilter, setDayFilter] = useState<string>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | AssignmentMode>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | AssignmentStatus>('all');
+  const [dsaDayFilter, setDsaDayFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SortField>('sequence');
   const [sortAsc, setSortAsc] = useState(true);
   const [page, setPage] = useState(1);
 
   const dsaDays = useMemo(() => ROADMAP_DAYS.filter((d) => d.type === 'dsa'), []);
-  const topics = useMemo(() => Array.from(new Set(dsaDays.map((d) => d.topic))), [dsaDays]);
 
   const canonicalCounts = useMemo(() => {
     const map = new Map<string, number>();
-    for (const p of ALL_PROBLEM_ASSIGNMENTS) {
-      const k = p.canonicalTitle.toLowerCase();
+    for (const a of ALL_PROBLEM_ASSIGNMENTS) {
+      const k = a.canonicalTitle.toLowerCase();
       map.set(k, (map.get(k) ?? 0) + 1);
     }
     return map;
@@ -56,17 +55,17 @@ export const ProblemBankPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = ALL_PROBLEM_ASSIGNMENTS.filter((p) => {
-      if (q && !p.title.toLowerCase().includes(q) && !p.canonicalTitle.toLowerCase().includes(q)) {
+    const list = ALL_PROBLEM_ASSIGNMENTS.filter((a) => {
+      if (q && !a.title.toLowerCase().includes(q) && !a.canonicalTitle.toLowerCase().includes(q)) {
         return false;
       }
-      if (topicFilter !== 'all' && p.topic !== topicFilter) return false;
-      if (difficultyFilter !== 'all' && p.difficulty !== difficultyFilter) return false;
-      if (priorityFilter !== 'all' && p.priority !== priorityFilter) return false;
-      if (trackFilter !== 'all' && p.track !== trackFilter) return false;
-      if (dayFilter !== 'all' && p.dayNumber !== Number(dayFilter)) return false;
+      if (topicFilter !== 'all' && a.topic !== topicFilter) return false;
+      if (difficultyFilter !== 'all' && a.difficulty !== difficultyFilter) return false;
+      if (priorityFilter !== 'all' && a.priority !== priorityFilter) return false;
+      if (modeFilter !== 'all' && a.mode !== modeFilter) return false;
+      if (dsaDayFilter !== 'all' && a.dsaDay !== Number(dsaDayFilter)) return false;
 
-      const prog = getProblemProgress(state, p.id);
+      const prog = getAssignmentProgress(state, a);
       if (statusFilter !== 'all' && prog.status !== statusFilter) return false;
 
       return true;
@@ -75,15 +74,14 @@ export const ProblemBankPage: React.FC = () => {
     list.sort((a, b) => {
       let cmp = 0;
       if (sortBy === 'sequence') {
-        cmp = a.dayNumber !== b.dayNumber ? a.dayNumber - b.dayNumber : a.order - b.order;
-        if (cmp === 0) cmp = a.track === 'active-solve' ? -1 : 1;
+        cmp = a.assignmentNumber - b.assignmentNumber;
       } else if (sortBy === 'difficulty') {
         cmp = DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[b.difficulty];
       } else if (sortBy === 'priority') {
         cmp = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
       } else if (sortBy === 'status') {
-        const sa = getProblemProgress(state, a.id).status;
-        const sb = getProblemProgress(state, b.id).status;
+        const sa = getAssignmentProgress(state, a).status;
+        const sb = getAssignmentProgress(state, b).status;
         cmp = STATUS_RANK[sa] - STATUS_RANK[sb];
       }
       return sortAsc ? cmp : -cmp;
@@ -95,9 +93,9 @@ export const ProblemBankPage: React.FC = () => {
     topicFilter,
     difficultyFilter,
     priorityFilter,
-    trackFilter,
+    modeFilter,
     statusFilter,
-    dayFilter,
+    dsaDayFilter,
     sortBy,
     sortAsc,
     state,
@@ -120,13 +118,13 @@ export const ProblemBankPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">DSA Problem Bank</h1>
+          <h1 className="text-2xl font-bold tracking-tight">DSA Problem Bank (650 Assignments)</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            All {ALL_PROBLEM_ASSIGNMENTS.length} roadmap assignments (350 Active-Solve + 350 Approach-Based).
+            400 Active solve + 250 Approach-based across 50 DSA days (13 slots/day).
           </p>
         </div>
         <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-          Showing {filtered.length} of {ALL_PROBLEM_ASSIGNMENTS.length} slots
+          Showing {filtered.length} of {ALL_PROBLEM_ASSIGNMENTS.length} assignments
         </div>
       </div>
 
@@ -142,7 +140,7 @@ export const ProblemBankPage: React.FC = () => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search problem name..."
+              placeholder="Search problem title..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
             />
           </div>
@@ -156,8 +154,8 @@ export const ProblemBankPage: React.FC = () => {
             aria-label="Filter by topic"
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-800"
           >
-            <option value="all">All Topics</option>
-            {topics.map((t) => (
+            <option value="all">All Topics ({ROADMAP_VALIDATION.uniqueTopics.length})</option>
+            {ROADMAP_VALIDATION.uniqueTopics.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
@@ -165,38 +163,38 @@ export const ProblemBankPage: React.FC = () => {
           </select>
 
           <select
-            value={trackFilter}
+            value={modeFilter}
             onChange={(e) => {
-              setTrackFilter(e.target.value as 'all' | ProblemTrack);
+              setModeFilter(e.target.value as 'all' | AssignmentMode);
               setPage(1);
             }}
-            aria-label="Filter by track"
+            aria-label="Filter by mode"
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-800"
           >
-            <option value="all">All Tracks (Active + Approach)</option>
-            <option value="active-solve">Active Solve (350)</option>
-            <option value="approach-based">Approach-Based (350)</option>
+            <option value="all">All Modes (Active + Approach)</option>
+            <option value="Active solve">Active solve (400)</option>
+            <option value="Approach-based">Approach-based (250)</option>
           </select>
 
           <select
-            value={dayFilter}
+            value={dsaDayFilter}
             onChange={(e) => {
-              setDayFilter(e.target.value);
+              setDsaDayFilter(e.target.value);
               setPage(1);
             }}
-            aria-label="Filter by roadmap day"
+            aria-label="Filter by DSA day"
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-800"
           >
-            <option value="all">All DSA Days (7–50)</option>
+            <option value="all">All DSA Days (1–50)</option>
             {dsaDays.map((d) => (
-              <option key={d.dayNumber} value={d.dayNumber}>
-                Day {String(d.dayNumber).padStart(2, '0')} — {d.topic}
+              <option key={d.prepDay} value={d.dsaDay}>
+                DSA Day {String(d.dsaDay).padStart(2, '0')} ({d.dateDisplay}) — {d.topic}
               </option>
             ))}
           </select>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <select
             value={difficultyFilter}
             onChange={(e) => {
@@ -207,9 +205,9 @@ export const ProblemBankPage: React.FC = () => {
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-800"
           >
             <option value="all">All Difficulties</option>
-            <option value="Easy">Easy</option>
-            <option value="Medium">Medium</option>
-            <option value="Hard">Hard</option>
+            <option value="Easy">Easy (150)</option>
+            <option value="Medium">Medium (420)</option>
+            <option value="Hard">Hard (80)</option>
           </select>
 
           <select
@@ -222,29 +220,29 @@ export const ProblemBankPage: React.FC = () => {
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-800"
           >
             <option value="all">All Priorities</option>
-            <option value="Must Solve">Must Solve</option>
-            <option value="Need to Solve">Need to Solve</option>
-            <option value="Should Solve">Should Solve</option>
+            <option value="Must solve">Must solve</option>
+            <option value="Need to solve">Need to solve</option>
+            <option value="Should solve">Should solve</option>
+            <option value="Must see approach">Must see approach</option>
+            <option value="Should see approach">Should see approach</option>
             <option value="Stretch">Stretch</option>
-            <option value="Good to Solve">Good to Solve</option>
-            <option value="Good to Know">Good to Know</option>
           </select>
 
           <select
             value={statusFilter}
             onChange={(e) => {
-              setStatusFilter(e.target.value as 'all' | ProblemStatus);
+              setStatusFilter(e.target.value as 'all' | AssignmentStatus);
               setPage(1);
             }}
             aria-label="Filter by status"
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-800"
           >
             <option value="all">All Statuses</option>
-            <option value="Not Started">Not Started</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Approach Understood">Approach Understood</option>
+            <option value="Not started">Not started</option>
+            <option value="In progress">In progress</option>
+            <option value="Approach understood">Approach understood</option>
             <option value="Solved">Solved</option>
-            <option value="Needs Revision">Needs Revision</option>
+            <option value="Needs revision">Needs revision</option>
           </select>
 
           <button
@@ -254,9 +252,9 @@ export const ProblemBankPage: React.FC = () => {
               setTopicFilter('all');
               setDifficultyFilter('all');
               setPriorityFilter('all');
-              setTrackFilter('all');
+              setModeFilter('all');
               setStatusFilter('all');
-              setDayFilter('all');
+              setDsaDayFilter('all');
               setPage(1);
             }}
             className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -274,11 +272,11 @@ export const ProblemBankPage: React.FC = () => {
               <tr>
                 <th className="px-4 py-3 font-semibold">
                   <button type="button" onClick={() => handleSort('sequence')} className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white">
-                    Day <ArrowUpDown className="h-3 w-3" />
+                    # / Day <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
-                <th className="px-4 py-3 font-semibold">Problem</th>
-                <th className="px-4 py-3 font-semibold">Track</th>
+                <th className="px-4 py-3 font-semibold">Problem &amp; Topic</th>
+                <th className="px-4 py-3 font-semibold">Mode</th>
                 <th className="px-4 py-3 font-semibold">
                   <button type="button" onClick={() => handleSort('difficulty')} className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white">
                     Difficulty <ArrowUpDown className="h-3 w-3" />
@@ -300,27 +298,38 @@ export const ProblemBankPage: React.FC = () => {
               {pageItems.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                    No problems match your filters.
+                    No assignments match your filters.
                   </td>
                 </tr>
               ) : (
-                pageItems.map((p) => {
-                  const prog = getProblemProgress(state, p.id);
-                  const occurrences = canonicalCounts.get(p.canonicalTitle.toLowerCase()) ?? 1;
+                pageItems.map((a) => {
+                  const prog = getAssignmentProgress(state, a);
+                  const occurrences = canonicalCounts.get(a.canonicalTitle.toLowerCase()) ?? 1;
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <tr key={a.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                       <td className="px-4 py-3 whitespace-nowrap">
                         <Link
-                          to={`/day/${p.dayNumber}`}
+                          to={`/day/${a.prepDay}`}
                           className="font-mono font-semibold text-blue-600 hover:underline dark:text-blue-400"
                         >
-                          Day {String(p.dayNumber).padStart(2, '0')}
+                          #{a.assignmentNumber} · DSA {String(a.dsaDay).padStart(2, '0')}
                         </Link>
-                        <div className="text-[11px] text-slate-400">{p.dateDisplay}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {a.dateDisplay} · Slot {a.dailySlot}
+                        </div>
                       </td>
                       <td className="px-4 py-3 max-w-md">
                         <div className="flex items-center gap-1.5 font-medium text-slate-900 dark:text-slate-100">
-                          <span>{p.title}</span>
+                          <span>{a.title}</span>
+                          <a
+                            href={a.leetcodeSearchLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-slate-400 hover:text-blue-600"
+                            title="Search on LeetCode"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
                           {occurrences > 1 && (
                             <span
                               className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
@@ -332,52 +341,52 @@ export const ProblemBankPage: React.FC = () => {
                           )}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {p.topic}
+                          {a.topic}
                         </div>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
                           className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                            p.track === 'active-solve'
+                            a.mode === 'Active solve'
                               ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
                               : 'bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300'
                           }`}
                         >
-                          {p.track === 'active-solve' ? 'Active Solve' : 'Approach-Based'}
+                          {a.mode}
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <DifficultyBadge difficulty={p.difficulty} />
+                        <DifficultyBadge difficulty={a.difficulty} />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <PriorityBadge priority={p.priority} />
+                        <PriorityBadge priority={a.priority} />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <StatusBadge status={prog.status} />
                           <select
                             value={prog.status}
-                            aria-label={`Change status for ${p.title}`}
+                            aria-label={`Change status for ${a.title}`}
                             onChange={(e) => {
-                              const status = e.target.value as ProblemStatus;
-                              updateProblemProgress(p.id, {
+                              const status = e.target.value as AssignmentStatus;
+                              updateAssignmentProgress(a.id, {
                                 status,
                                 codeImplemented: status === 'Solved' ? true : prog.codeImplemented,
                                 approachUnderstood:
-                                  status === 'Solved' || status === 'Approach Understood'
+                                  status === 'Solved' || status === 'Approach understood'
                                     ? true
                                     : prog.approachUnderstood,
                                 needsRevision:
-                                  status === 'Needs Revision' ? true : prog.needsRevision,
+                                  status === 'Needs revision' ? true : prog.needsRevision,
                               });
                             }}
                             className="rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-800"
                           >
-                            <option value="Not Started">Not Started</option>
-                            <option value="In Progress">In Progress</option>
-                            <option value="Approach Understood">Approach Understood</option>
+                            <option value="Not started">Not started</option>
+                            <option value="In progress">In progress</option>
+                            <option value="Approach understood">Approach understood</option>
                             <option value="Solved">Solved</option>
-                            <option value="Needs Revision">Needs Revision</option>
+                            <option value="Needs revision">Needs revision</option>
                           </select>
                         </div>
                       </td>

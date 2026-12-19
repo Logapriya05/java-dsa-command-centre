@@ -1,41 +1,31 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, CheckCircle2, RotateCcw } from 'lucide-react';
-import { ALL_PROBLEM_ASSIGNMENTS } from '../data/roadmapData';
+import { Calendar, CheckCircle2, ExternalLink, RotateCcw } from 'lucide-react';
+import { ALL_PROBLEM_ASSIGNMENTS, ROADMAP_VALIDATION } from '../data/roadmapData';
 import { useProgress } from '../context/ProgressContext';
 import type { Difficulty, Priority } from '../types/roadmap';
-import { getProblemProgress, isProblemInRevision } from '../utils/progressCalculations';
+import { getAssignmentProgress, isAssignmentInRevision } from '../utils/progressCalculations';
 import { DifficultyBadge, PriorityBadge, StatusBadge } from '../components/Badges';
 
 export const RevisionCentrePage: React.FC = () => {
-  const { state, updateProblemProgress } = useProgress();
+  const { state, updateAssignmentProgress } = useProgress();
   const [topicFilter, setTopicFilter] = useState('all');
   const [difficultyFilter, setDifficultyFilter] = useState<'all' | Difficulty>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | Priority>('all');
 
   const revisionItems = useMemo(() => {
-    return ALL_PROBLEM_ASSIGNMENTS.filter((p) => {
-      const prog = getProblemProgress(state, p.id);
-      if (!isProblemInRevision(prog)) return false;
-      if (topicFilter !== 'all' && p.topic !== topicFilter) return false;
-      if (difficultyFilter !== 'all' && p.difficulty !== difficultyFilter) return false;
-      if (priorityFilter !== 'all' && p.priority !== priorityFilter) return false;
+    return ALL_PROBLEM_ASSIGNMENTS.filter((a) => {
+      const prog = getAssignmentProgress(state, a);
+      if (!isAssignmentInRevision(prog)) return false;
+      if (topicFilter !== 'all' && a.topic !== topicFilter) return false;
+      if (difficultyFilter !== 'all' && a.difficulty !== difficultyFilter) return false;
+      if (priorityFilter !== 'all' && a.priority !== priorityFilter) return false;
       return true;
     });
   }, [state, topicFilter, difficultyFilter, priorityFilter]);
 
-  const availableTopics = useMemo(() => {
-    const set = new Set<string>();
-    for (const p of ALL_PROBLEM_ASSIGNMENTS) {
-      if (isProblemInRevision(getProblemProgress(state, p.id))) {
-        set.add(p.topic);
-      }
-    }
-    return Array.from(set);
-  }, [state]);
-
-  const handleMarkRevised = (problemId: string, currentCount: number) => {
-    updateProblemProgress(problemId, {
+  const handleMarkRevised = (assignmentId: string, currentCount: number) => {
+    updateAssignmentProgress(assignmentId, {
       needsRevision: false,
       status: 'Solved',
       codeImplemented: true,
@@ -50,7 +40,7 @@ export const RevisionCentrePage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Revision Centre</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Collects problems marked Needs Revision, Approach Understood without code, or In Progress for 3+ days.
+            Collects assignments marked Needs revision, In progress, or Approach understood without code implemented.
           </p>
         </div>
         <div className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
@@ -67,7 +57,7 @@ export const RevisionCentrePage: React.FC = () => {
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-800"
         >
           <option value="all">All Topics</option>
-          {availableTopics.map((t) => (
+          {ROADMAP_VALIDATION.uniqueTopics.map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
@@ -93,12 +83,12 @@ export const RevisionCentrePage: React.FC = () => {
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none dark:border-slate-700 dark:bg-slate-800"
         >
           <option value="all">All Priorities</option>
-          <option value="Must Solve">Must Solve</option>
-          <option value="Need to Solve">Need to Solve</option>
-          <option value="Should Solve">Should Solve</option>
+          <option value="Must solve">Must solve</option>
+          <option value="Need to solve">Need to solve</option>
+          <option value="Should solve">Should solve</option>
+          <option value="Must see approach">Must see approach</option>
+          <option value="Should see approach">Should see approach</option>
           <option value="Stretch">Stretch</option>
-          <option value="Good to Solve">Good to Solve</option>
-          <option value="Good to Know">Good to Know</option>
         </select>
       </div>
 
@@ -108,34 +98,42 @@ export const RevisionCentrePage: React.FC = () => {
           <RotateCcw className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
           <h2 className="mt-3 text-sm font-semibold">Revision Queue is Empty</h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Problems flagged as &ldquo;Needs Revision&rdquo; or &ldquo;Approach Understood&rdquo; without code will appear here automatically.
+            Assignments flagged for revision or in progress will appear here automatically.
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {revisionItems.map((p) => {
-            const prog = getProblemProgress(state, p.id);
+          {revisionItems.map((a) => {
+            const prog = getAssignmentProgress(state, a);
             return (
               <div
-                key={p.id}
+                key={a.id}
                 className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
-                      to={`/day/${p.dayNumber}`}
+                      to={`/day/${a.prepDay}`}
                       className="font-mono text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
                     >
-                      Day {String(p.dayNumber).padStart(2, '0')}
+                      #{a.assignmentNumber} · DSA {String(a.dsaDay).padStart(2, '0')}
                     </Link>
-                    <h3 className="text-sm font-semibold">{p.title}</h3>
-                    <DifficultyBadge difficulty={p.difficulty} />
-                    <PriorityBadge priority={p.priority} />
+                    <h3 className="text-sm font-semibold">{a.title}</h3>
+                    <a
+                      href={a.leetcodeSearchLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-slate-400 hover:text-blue-600"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                    <DifficultyBadge difficulty={a.difficulty} />
+                    <PriorityBadge priority={a.priority} />
                     <StatusBadge status={prog.status} />
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {p.topic} · Revised {prog.revisionCount} time{prog.revisionCount === 1 ? '' : 's'}
-                    {prog.notes ? ` · Note: ${prog.notes}` : ''}
+                    {a.topic} · Revised {prog.revisionCount} time{prog.revisionCount === 1 ? '' : 's'}
+                    {prog.attemptNotes ? ` · Note: ${prog.attemptNotes}` : ''}
                   </p>
                 </div>
 
@@ -144,17 +142,17 @@ export const RevisionCentrePage: React.FC = () => {
                     <Calendar className="h-3.5 w-3.5 text-slate-400" />
                     <input
                       type="date"
-                      value={prog.nextRevisionDate ?? ''}
+                      value={prog.revisitDate}
                       onChange={(e) =>
-                        updateProblemProgress(p.id, { nextRevisionDate: e.target.value })
+                        updateAssignmentProgress(a.id, { revisitDate: e.target.value })
                       }
-                      aria-label={`Next revision date for ${p.title}`}
+                      aria-label={`Revisit date for ${a.title}`}
                       className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
                     />
                   </label>
                   <button
                     type="button"
-                    onClick={() => handleMarkRevised(p.id, prog.revisionCount)}
+                    onClick={() => handleMarkRevised(a.id, prog.revisionCount)}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />

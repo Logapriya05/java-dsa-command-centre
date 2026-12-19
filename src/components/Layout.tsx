@@ -1,15 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
+  AlertCircle,
   BarChart3,
   BookOpen,
   CalendarDays,
+  Cloud,
+  CloudOff,
   Code2,
   Coffee,
   Database,
+  HardDrive,
   LayoutDashboard,
   Menu,
   Moon,
+  RefreshCw,
   RotateCcw,
   Settings,
   StickyNote,
@@ -20,7 +25,7 @@ import { useProgress } from '../context/ProgressContext';
 import { computeDashboardMetrics, getCurrentRoadmapDay } from '../utils/progressCalculations';
 
 export const Layout: React.FC = () => {
-  const { state, toggleTheme } = useProgress();
+  const { state, toggleTheme, syncStatus, syncError, retrySync, user } = useProgress();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const currentInfo = useMemo(() => getCurrentRoadmapDay(), []);
@@ -28,10 +33,14 @@ export const Layout: React.FC = () => {
 
   const navItems = [
     { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-    { to: '/roadmap', label: '50-Day Roadmap', icon: CalendarDays },
-    { to: `/day/${currentInfo.day.dayNumber}`, label: `Today (Day ${String(currentInfo.day.dayNumber).padStart(2, '0')})`, icon: BookOpen },
-    { to: '/problems', label: 'DSA Problem Bank', icon: Database },
-    { to: '/core-java', label: 'Core Java Tracker', icon: Coffee },
+    { to: '/roadmap', label: '54-Day Roadmap', icon: CalendarDays },
+    {
+      to: `/day/${currentInfo.day.prepDay}`,
+      label: `Today (Day ${String(currentInfo.day.prepDay).padStart(2, '0')})`,
+      icon: BookOpen,
+    },
+    { to: '/core-java', label: 'Core Java (4 Days)', icon: Coffee },
+    { to: '/problems', label: 'Problem Bank (650)', icon: Database },
     { to: '/analytics', label: 'Analytics', icon: BarChart3 },
     {
       to: '/revision',
@@ -40,8 +49,60 @@ export const Layout: React.FC = () => {
       badge: metrics.revisionBacklog > 0 ? metrics.revisionBacklog : undefined,
     },
     { to: '/notes', label: 'Notes & Journal', icon: StickyNote },
-    { to: '/settings', label: 'Settings & Data', icon: Settings },
+    { to: '/settings', label: 'Settings & Sync', icon: Settings },
   ];
+
+  const renderSyncPill = () => {
+    if (syncStatus === 'syncing') {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+          <RefreshCw className="h-3 w-3 animate-spin" />
+          Syncing...
+        </span>
+      );
+    }
+    if (syncStatus === 'synced') {
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+          title={user?.email ? `Synced as ${user.email}` : 'Synced'}
+        >
+          <Cloud className="h-3 w-3" />
+          Cloud Synced
+        </span>
+      );
+    }
+    if (syncStatus === 'offline-queued') {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+          <CloudOff className="h-3 w-3" />
+          Offline Queued
+        </span>
+      );
+    }
+    if (syncStatus === 'error') {
+      return (
+        <button
+          type="button"
+          onClick={() => void retrySync()}
+          title={syncError ?? 'Sync error — click to retry'}
+          className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-300"
+        >
+          <AlertCircle className="h-3 w-3" />
+          Sync Error (Retry)
+        </button>
+      );
+    }
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+        title="Saved in browser IndexedDB + localStorage"
+      >
+        <HardDrive className="h-3 w-3" />
+        Saved Locally
+      </span>
+    );
+  };
 
   const renderNavLinks = (onNavigate?: () => void) => (
     <nav className="flex-1 space-y-1 px-3 py-4">
@@ -86,7 +147,7 @@ export const Layout: React.FC = () => {
           </div>
           <div className="leading-tight">
             <div className="text-sm font-semibold tracking-tight">Java + DSA</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">50-Day Command Centre</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">54-Day Command Centre</div>
           </div>
         </div>
 
@@ -106,7 +167,7 @@ export const Layout: React.FC = () => {
             </div>
             <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
               <span>{metrics.completedAssignments}/{metrics.totalAssignments} slots</span>
-              <span>{metrics.daysCompleted}/50 days</span>
+              <span>{metrics.daysCompleted}/54 days</span>
             </div>
           </div>
         </div>
@@ -125,7 +186,7 @@ export const Layout: React.FC = () => {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-blue-600">
                   <Code2 className="h-4 w-4" />
                 </div>
-                <span className="text-sm font-semibold">Java + DSA 50-Day</span>
+                <span className="text-sm font-semibold">Java + DSA 54-Day</span>
               </div>
               <button
                 type="button"
@@ -155,18 +216,17 @@ export const Layout: React.FC = () => {
             </button>
             <div className="flex items-center gap-2 text-xs sm:text-sm truncate">
               <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 font-mono text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                Day {String(currentInfo.day.dayNumber).padStart(2, '0')} · {currentInfo.day.dateDisplay}
+                Prep Day {String(currentInfo.day.prepDay).padStart(2, '0')}
+                {currentInfo.day.dsaDay ? ` (DSA ${String(currentInfo.day.dsaDay).padStart(2, '0')})` : ''} · {currentInfo.day.dateDisplay}
               </span>
-              <span className="hidden sm:inline text-slate-500 dark:text-slate-400 truncate">
+              <span className="hidden md:inline text-slate-500 dark:text-slate-400 truncate">
                 {currentInfo.day.topic}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="hidden md:inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              {currentInfo.statusLabel}
-            </span>
+            {renderSyncPill()}
             <button
               type="button"
               onClick={toggleTheme}
